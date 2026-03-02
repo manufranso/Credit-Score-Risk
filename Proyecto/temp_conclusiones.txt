@@ -1,0 +1,174 @@
+# Importación de librerías y carga de datos
+
+### Dimensiones del dataset:
+
+### Tipos de datos:
+
+### Renombrado de Columnas
+
+### Análisis de balance de clases (morosidad_2anios)
+
+### Visualización de la distribución de morosidad_2anios
+
+### Balance de clases
+La variable objetivo `morosidad_2anios` está balanceada al 50/50. 
+El dataset viene pre-balanceado, lo que simplifica el modelado al no 
+requerir técnicas de rebalanceo (SMOTE, undersampling, etc.).
+
+### Verificación de nulos: no se detectan valores nulos en ninguna columna.
+### El dataset viene pre-procesado, por lo que no es necesario imputar.
+
+Identifiqué que el valor 98 se repite en las tres columnas de retrasos simultáneamente en 86 filas, lo que indica un valor centinela (código de dato desconocido). Al representar solo el 0.51% del dataset, opté por eliminarlas para evitar introducir ruido con una imputación arbitraria
+
+El ratio de uso de crédito se filtró a ≤ 1.5 (150%), permitiendo casos reales de sobre-límite pero eliminando valores extremos que claramente son errores de datos.
+
+El ratio de deuda se filtró a ≤ 1.0 (100% del ingreso), ya que valores superiores indican que el deudor destina más que su ingreso total a pagos de deuda, lo cual es financieramente insostenible y sugiere un error en los datos
+
+El ingreso mensual se filtró eliminando registros con valor 0 (ya que un beneficiario de crédito sin ingresos declarados es un dato inconsistente) y aquellos por encima del percentil 99, ya que representan valores extremos que podrían distorsionar el análisis y el entrenamiento del modelo. Este enfoque basado en percentiles permite conservar la distribución natural de los ingresos mientras se eliminan únicamente los valores atípicos más extremos.
+
+### Tratamiento de outliers
+- **ratio_uso_credito** (≤ 1.5): El ratio de uso de crédito se filtró a un máximo de 150%, 
+  permitiendo casos reales de sobre-límite pero eliminando valores extremos (max original: 22,000) 
+  que claramente son errores de datos.
+- **ratio_deuda** (≤ 1.0): El ratio de deuda se filtró a ≤ 1.0 (100% del ingreso), ya que 
+  valores superiores indican que el deudor destina más que su ingreso total a pagos de deuda, 
+  lo cual es financieramente insostenible y sugiere un error en los datos.
+- **ingreso_mensual** (>0, ≤ percentil 99): Se eliminaron registros con ingreso 0 (dato 
+  inconsistente para un beneficiario de crédito) y aquellos por encima del percentil 99, 
+  para conservar la distribución natural eliminando únicamente los valores extremos.
+
+
+### Resumen final de limpieza
+
+| Paso | Criterio | Filas eliminadas | Justificación |
+|---|---|---|---|
+| Centinela 98 | == 98 en retrasos | 86 | Código de dato desconocido |
+| ratio_uso_credito | > 1.5 | 145 | Valores imposibles (max 22,000) |
+| ratio_deuda | > 1.0 | 1,206 | Deuda > 100% del ingreso |
+| ingreso_mensual | == 0 o > p99 | 156 | Ingreso 0 inconsistente + extremos |
+| Centinela 96 | == 96 en retrasos | 3 | Código administrativo bancario |
+| Duplicados | Filas idénticas | 1 | Registro duplicado |
+| **Total** | | **1,597** | **9.5% del dataset original** |
+
+**Dataset final:** 15,117 filas × 11 columnas  
+**Balance de clases:** ~51.2% / ~48.8% 
+
+## Análisis Exploratorio de Datos (EDA)
+### Análisis Univariante
+Distribución de cada variable numérica para entender su forma, tendencia central y dispersión.
+
+Las 3 variables de retraso (ult_30_59, ult_90, ult_60_89) tienen la mayoria de valores en 0. Esto significa que la mayoría de personas nunca se retrasó. Los pocos que sí lo hicieron son los casos interesantes para el modelo.
+
+### Hallazgos del Análisis Bivariante
+**Variables con alto poder predictivo:**
+- **ult_30_59**: Los morosos tienen en promedio 5x más retrasos de 30-59 días que los no morosos (~1.0 vs ~0.2).
+- **ratio_uso_credito**: Los morosos utilizan el doble de su crédito disponible (~0.68 vs ~0.30).
+- **ult_90**: Los morosos presentan 7x más retrasos graves de +90 días (~0.60 vs ~0.08).
+- **ult_60_89**: Los morosos tienen 6x más retrasos de 60-89 días (~0.30 vs ~0.05).
+**Variables con diferencia moderada:**
+- **edad**: Los morosos tienden a ser más jóvenes (~45 vs ~50 años).
+- **ingreso_mensual**: Los morosos ganan ligeramente menos.
+**Variables con escasa diferencia:**
+- **ratio_deuda**, **credito_abierto**, **prest_inmob** y **dependientes** muestran diferencias mínimas entre grupos.
+> **Conclusión:** El mejor predictor de morosidad futura es el historial de morosidad pasada. 
+> Las variables de retraso y el uso excesivo de crédito son las señales más fuertes para el modelo.
+
+**Top predictores de morosidad (por correlación):**
+1. ratio_uso_credito (0.48) — Variable más predictiva
+2. ult_30_59 (0.35) — Retrasos tempranos
+3. ult_60_89 (0.29) — Retrasos intermedios 
+4. ult_90 (0.32) — Retrasos graves
+
+
+**A tener en cuenta:**
+- ratio_deuda - prest_inmob (0.53): posible redundancia a evaluar en la fase de modelado.
+
+**Conclusión:** Las 4 variables principales para predecir morosidad son el uso de crédito 
+y las 3 variables de retraso. El historial crediticio pasado es el mejor predictor del comportamiento futuro.
+
+### Hallazgos de los Boxplots Comparativos (Moroso vs No Moroso)
+
+**Diferencia clara:**
+- **ratio_uso_credito**: Es la variable con mayor separación visual entre grupos. Los morosos 
+  utilizan entre el 70-100% de su crédito disponible (mediana ~0.8), mientras que los no morosos 
+  se sitúan entre el 20-50% (mediana ~0.4).
+
+**Diferencia moderada:**
+- **edad**: Los morosos tienden a ser más jóvenes (mediana ~45 años) frente a los no morosos 
+  (mediana ~52 años), sugiriendo que la edad es un factor de riesgo moderado.
+- **ult_30_59, ult_90, ult_60_89**: Aunque ambos grupos concentran sus valores en 0, los morosos 
+  presentan significativamente más valores atípicos altos, confirmando que el historial de retrasos 
+  es un indicador clave.
+
+**Diferencia mínima:**
+- **ratio_deuda**, **ingreso_mensual**, **credito_abierto**, **prest_inmob** y **dependientes** 
+  muestran distribuciones muy similares entre ambos grupos, lo que sugiere un menor poder 
+  predictivo individual.
+
+> **Conclusión:** El uso excesivo del crédito disponible (***ratio_uso_credito***) es la señal visual 
+> más clara de riesgo de morosidad, seguido por el historial de retrasos y la edad del cliente.
+
+A menor edad, mayor morosidad. La relación es casi perfectamente lineal descendente. Los menores de 40 años superan la media global, mientras que los mayores de 50 están por debajo.
+
+### Tasa de Morosidad por Grupo de Edad
+Se observa una tendencia descendente clara: la morosidad disminuye con la edad.
+- **Mayor riesgo:** 21-30 años (~62%), muy por encima de la media global (~49%).
+- **Menor riesgo:** 81+ años (~24%), casi la mitad de la media global.
+- **Punto de corte:** Alrededor de los 50 años, donde la tasa cruza la media global.
+**Posible explicación:** Las personas más jóvenes suelen tener menor estabilidad financiera, 
+historial crediticio más corto y mayor propensión al endeudamiento, lo que incrementa el 
+riesgo de impago.
+
+
+
+### Insight para el modelado:
+Las variables de retraso capturan información similar pero no idéntica. El modelo podría beneficiarse de combinarlas en una sola feature (ej: total_retrasos = ult_30_59 + ult_60_89 + ult_90). Esto lo evaluaremos en la fase de feature engineering.
+
+### Análisis de Retrasos como Predictor
+El análisis binario (tiene/no tiene al menos un retraso) revela una señal extremadamente fuerte:
+- **Sin retrasos:** 27.73% de morosidad (8,860 clientes)
+- **Con retrasos:** 78.33% de morosidad (6,257 clientes)
+> **Conclusión:** Tener al menos un retraso previo multiplica por ~3 la probabilidad de morosidad. 
+> Esta variable es el indicador más potente del dataset.
+
+---
+
+## Conclusiones de Modelos Predictivos 
+
+### 1. Decision Tree (Árbol de Decisión)
+Tras probar profundidades del 2 al 20, seleccionamos **max_depth=3** porque ofrece el **mejor Recall para morosos (0.88)**. 
+Un árbol sin límite de profundidad (default) hacía overfitting: memorizaba el train pero fallaba en test (Accuracy 0.69). Al limitar a 3 niveles, el modelo aprende solo los patrones más importantes y generaliza mejor.
+
+### 2. Random Forest (Bosque Aleatorio)
+Tras evaluar el algoritmo en diferentes configuraciones, observamos las siguientes dinámicas internas:
+*   **Modelo Base vs Intentos de Optimización:** Ejecutar el modelo Base arrojó un Accuracy del 77.6% y un Recall del 76%. 
+Se probaron múltiples configuraciones mendiante `GridSearchCV` y de forma manual, pero ninguna logró superar de forma significativa al modelo base (el Recall se estancó en el 77%).
+ El algoritmo es naturalmente conservador y tiende a equilibrar el acierto sin priorizar la detección de la clase 1 (morosos).
+*   **Modelo forzado con Pesos (`class_weight={0:1, 1:3}`):** Al alterar la función de coste (castigando 3 veces más equivocarse al no detectar a un moroso), el modelo cambia radicalmente. 
+El **Recall se dispara hasta el 92%**, demostrando que el algoritmo es capaz de cazar casi la totalidad del riesgo si se le obliga explícitamente. 
+La contrapartida es una caída importante en la precisión general (Accuracy 73%) y en el Recall de la clase 0 (55%), evidenciando que el modelo clasifica a clientes sanos como morosos "por si acaso" (Falsos Positivos).
+
+### 3. Bagging y Pasting
+Tras evaluar estos ensambles simples de Árboles de Decisión, observamos que obtienen el peor rendimiento de todo el proyecto.
+*   **Bagging** logra un Accuracy del 75.3% y un Recall del 70%.
+*   **Pasting** empeora aún más el registro: Accuracy 68.7% y Recall del 66%.
+Promediar el ruido provocado por árboles sin podar empeora drásticamente la capacidad de detectar a la clase minoritaria (los morosos), quedando totalmente descartados para la comparativa final frente a técnicas más avanzadas.
+
+### 4. AdaBoost Classifier
+Tras entrenar el modelo base iterativo (AdaBoost), observamos un **equilibrio matemático perfecto en sus métricas (78% de Accuracy, Precision y Recall para ambas clases)**. 
+Al corregir secuencialmente los errores de los árboles anteriores, el algoritmo se estabiliza justo en el medio. Para el negocio del banco, este "empate predictivo" no es útil,
+ya que el modelo asume el mismo riesgo al fallar un buen cliente que al fallar un cliente moroso, resultando en un modelo robusto estadísticamente pero ineficiente para la extrema aversión al riesgo del sector.
+
+### 5. Gradient Boosting (GridSearch)
+Al optimizar los hiperparámetros (`learning_rate=0.01`, `max_depth=3`), el modelo mejora ligeramente su capacidad de detectar morosos (**Recall 80%**, Accuracy 77%). 
+A pesar de ser el algoritmo matemáticamente más agresivo al aprender del error, sigue arrastrando la limitación del resto de los ensambles evaluados: equilibra demasiado el acierto global y es incapaz de batir el **Recall del 88%** orgánico y simple que logramos con Decision Tree.
+
+### 6. K-Nearest Neighbors (KNN)
+El modelo KNN (con K=11 y datos estandarizados) logró un Recall inicial de 0.71 para la clase morosa. Al simplificar el modelo utilizando únicamente las 3 variables predictoras principales (`ratio_uso_credito`, `ult_30_59`, `ult_90`), el Recall mejoró al **0.76** (con un Accuracy de 0.7573). 
+Sin embargo, su rendimiento general y su capacidad intrínseca para detectar el riesgo quedan por debajo del Decision Tree, demostrando que los algoritmos basados en el cálculo de distancias geométricas sufren con las distribuciones asimétricas de este dataset financiero.
+
+### 7. Regresión Logística
+Este algoritmo clásico logró resultados muy sólidos y estables: un **Accuracy de 0.7831** y un **Recall de 0.73** para la clase morosa. Su área bajo la curva (**AUC de 0.8643**) confirma que tiene una muy buena capacidad de discriminación. 
+Al entrenar el modelo exclusivamente con las 3 variables principales, el Recall se mantuvo idéntico (0.73), lo que demuestra que la Regresión Logística regula correctamente las variables poco informativas mediante sus coeficientes. 
+Aunque no supera el agresivo 0.88 de Recall del Decision Tree, es un modelo altamente interpretable y excelente para definir estrategias de negocio ajustando umbrales de probabilidad.\ n / /   L I M I T A C I O N E S   D E L   M O D E L O :   E L   R I E S G O   B A S E   D E L   1 7 % \ n -   L i m i t a c i � n   M a t e m � t i c a :   I n c l u s o   e n   l o s   p e r f i l e s   i m p e c a b l e s   ( 0   d e u d a s   y   0   r e t r a s o s ) ,   e l   D e c i s i o n   T r e e   d i c t a   u n   r i e s g o   b a s e   d e   i m p a g o   d e l   ~ 1 7 % .   E s t o   s u c e d e   p o r q u e ,   a l   t r u n c a r   e l   m o d e l o   ( m a x _ d e p t h = 3 )   p a r a   e v i t a r   g a n a r   d e   m e m o r i a   ( o v e r f i t t i n g ) ,   e l   m e j o r   g r u p o   o   \ u 0 0 2 2 h o j a \ u 0 0 2 2   d e   c l i e n t e s   e n   e l   h i s t � r i c o   a � n   a l b e r g a b a   u n   1 7 %   d e   m o r o s i d a d   c a m u f l a d a   q u e   e l   a l g o r i t m o   n o   p u d o   s e p a r a r . \ n -   P r � x i m o s   p a s o s   d e   n e g o c i o :   E s e   1 7 %   p r o b a b l e m e n t e   s e   d e b a   a   f a c t o r e s   n o   f i n a n c i e r o s   ( d e s p i d o s ,   d i v o r c i o s ,   i n f l a c i � n ) .   P a r a   a c e r c a r n o s   a l   r i e s g o   0 % ,   e n   u n a   F a s e   2   d e b e r � a m o s   e n r i q u e c e r   l a   b a s e   d e   d a t o s   c o n   v a r i a b l e s   m a c r o e c o n � m i c a s   o   d e   e s t a b i l i d a d   l a b o r a l .  
+ 
